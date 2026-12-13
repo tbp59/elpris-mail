@@ -195,7 +195,6 @@ def first_paragraph(outlook):
 
 
 def build_mail(nights, line, pick, outlook, cfg):
-    summary = first_paragraph(outlook)
     rows_txt, rows_html = [], []
     for w in nights:
         mark = "*" if w["forecast"] else ""
@@ -212,12 +211,13 @@ def build_mail(nights, line, pick, outlook, cfg):
     footer = (f"{cfg['hours']} timers ladning mellem kl. {cfg['window_start']} og {cfg['window_end']}. "
               f"Data: Strømligning (stromligning.dk/prognose).")
     plain = "\n".join([line, "", *rows_txt, "", note,
-                        *([ "", summary] if summary else []), "", footer])
+                        *(["", "Strømlignings vurdering:", md_to_plain(outlook)] if outlook else []),
+                        "", footer])
     html = f"""<div style="font-family:-apple-system,Segoe UI,Arial,sans-serif;font-size:15px;color:#222;max-width:520px">
 <p style="margin:0 0 12px">{line}</p>
 <table style="border-collapse:collapse;font-size:14px">{''.join(rows_html)}</table>
 <p style="color:#777;font-size:12px;margin:6px 0 14px">{note}</p>
-{f'<p style="margin:0 0 14px;color:#444">{summary}</p>' if summary else ''}
+{f'<hr style="border:none;border-top:1px solid #ddd;margin:16px 0 10px"><p style="margin:0 0 4px"><b>Strømlignings vurdering</b></p><div style="font-size:14px;color:#444;margin-bottom:14px">{md_to_html(outlook)}</div>' if outlook else ''}
 <p style="color:#999;font-size:11px;margin:0">{cfg['hours']} timers ladning mellem kl. {cfg['window_start']} og {cfg['window_end']}.
 Data: <a href="https://stromligning.dk/prognose" style="color:#999">Strømligning</a>.</p>
 </div>"""
