@@ -21,7 +21,7 @@ jobs:
         env:
           MAIL_USER: ${{ secrets.MAIL_USER }}
           MAIL_APP_PASSWORD: ${{ secrets.MAIL_APP_PASSWORD }}
-          MAIL_TO: ${{ secrets.MAIL_TO }}, annehorsted@gmail.com
+          MAIL_TO: ${{ github.event_name == 'workflow_dispatch' && secrets.MAIL_TO || format('{0}, annehorsted@gmail.com', secrets.MAIL_TO) }}
           SCHEDULE: ${{ github.event.schedule }}
           # Ret gerne disse:
           SUPPLIER_ID: radius_c   # dit netselskab (Radius = Nordsjælland)
