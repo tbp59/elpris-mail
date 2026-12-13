@@ -144,65 +144,82 @@ def analyse(rows, cfg):
     return nights
 
 
+SHORT_DAYS = ["man.", "tirs.", "ons.", "tors.", "fre.", "lør.", "søn."]
+
+
+def short_night(w):
+    """'i nat' eller fx 'tors. 17/12' (dagen hvor ladningen starter)."""
+    if w["n"] == 0:
+        return "i nat"
+    d = w["start"]
+    return f"{SHORT_DAYS[d.weekday()]} {d.day}/{d.month}"
+
+
 def recommend(nights, cfg):
+    """Returnerer (emne, en-linjes anbefaling, den anbefalede nat)."""
     if not nights:
-        return "Ingen data", "Kunne ikke finde priser for de kommende nætter."
+        return "Elpris: ingen data i dag", "Kunne ikke hente priser for de kommende nætter.", None
     tonight = nights[0]
     later = nights[1:]
     if tonight["n"] != 0 or not later:
-        return "Lad i nat", "Der er ikke nok prognose til at sammenligne med."
-    cheapest_later = min(later, key=lambda w: w["avg"])
-    saving = tonight["avg"] - cheapest_later["avg"]
+        best = min(nights, key=lambda w: w["avg"])
+        return (f"Elpris: Billigst {short_night(best)} kl. {best['start']:%H}–{best['end']:%H} – "
+                f"{kr(best['avg'])} kr/kWh"), "Der er ikke nok data til at sammenligne nætterne.", best
+    best_later = min(later, key=lambda w: w["avg"])
+    saving = tonight["avg"] - best_later["avg"]
     kwh = cfg["kwh"]
     if saving >= cfg["min_saving"]:
-        subject = (f"Overvej at vente: {cheapest_later['label'].lower()} "
-                   f"ca. {kr(saving)} kr/kWh billigere")
-        text = (f"{cheapest_later['label']} kl. {cheapest_later['start']:%H}–{cheapest_later['end']:%H} "
-                f"ventes ca. {kr(cheapest_later['avg'])} kr/kWh mod {kr(tonight['avg'])} kr/kWh i nat. "
-                f"Det svarer til ca. {saving * kwh:.0f} kr på en opladning af {kwh:.0f} kWh. "
-                f"Husk at det er en prognose – den rammer i snit ca. 0,30 kr/kWh ved siden af.")
+        subject = (f"Elpris: Vent til {short_night(best_later)} kl. {best_later['start']:%H}–{best_later['end']:%H} – "
+                   f"{kr(best_later['avg'])} kr/kWh (i nat {kr(tonight['avg'])})")
+        line = (f"Vent til {short_night(best_later)} kl. {best_later['start']:%H}–{best_later['end']:%H}. "
+                f"Det sparer ca. {saving * kwh:.0f} kr på {kwh:.0f} kWh, hvis prognosen holder.")
+        return subject, line, best_later
+    subject = f"Elpris: Lad i nat kl. {tonight['start']:%H}–{tonight['end']:%H} – {kr(tonight['avg'])} kr/kWh"
+    if saving > 0:
+        line = (f"Lad i nat kl. {tonight['start']:%H}–{tonight['end']:%H}. "
+                f"At vente sparer højst ca. {saving * kwh:.0f} kr på {kwh:.0f} kWh.")
     else:
-        subject = f"Lad i nat kl. {tonight['start']:%H}–{tonight['end']:%H} ({kr(tonight['avg'])} kr/kWh)"
-        if saving > 0:
-            text = (f"De næste nætter ventes kun ca. {kr(saving)} kr/kWh billigere "
-                    f"(ca. {saving * kwh:.0f} kr pr. {kwh:.0f} kWh) – for lidt til at vente på en usikker prognose.")
-        else:
-            text = "I nat ser ud til at være den billigste nat i den kommende periode."
-    return subject, text
+        line = f"Lad i nat kl. {tonight['start']:%H}–{tonight['end']:%H}. Det ser ud til at være den billigste nat."
+    return subject, line, tonight
 
 
-def build_mail(nights, subject, text, outlook, cfg):
-    rows_txt = []
-    rows_html = []
+def short_label(w):
+    t = short_night(w)
+    return t[0].upper() + t[1:]
+
+
+def first_paragraph(outlook):
+    if not outlook:
+        return None
+    return md_to_plain(outlook.split("\n\n")[0]).strip() or None
+
+
+def build_mail(nights, line, pick, outlook, cfg):
+    summary = first_paragraph(outlook)
+    rows_txt, rows_html = [], []
     for w in nights:
-        status = "prognose" if w["forecast"] else "kendt pris"
-        rows_txt.append(f"  {w['label']:<34} kl. {w['start']:%H}–{w['end']:%H}  "
-                        f"{kr(w['avg'])} kr/kWh  ({status})")
-        bold = " style=\"font-weight:bold\"" if w["n"] == 0 else ""
+        mark = "*" if w["forecast"] else ""
+        is_pick = pick is not None and w["n"] == pick["n"]
+        rows_txt.append(f"{'→' if is_pick else ' '} {short_label(w):<12} {w['start']:%H}–{w['end']:%H}  "
+                        f"{kr(w['avg'])}{mark}")
+        style = "font-weight:bold;background:#eef6ee" if is_pick else ""
         rows_html.append(
-            f"<tr{bold}><td style='padding:4px 12px 4px 0'>{w['label']}</td>"
-            f"<td style='padding:4px 12px 4px 0'>kl. {w['start']:%H}–{w['end']:%H}</td>"
-            f"<td style='padding:4px 12px 4px 0;text-align:right'>{kr(w['avg'])} kr/kWh</td>"
-            f"<td style='padding:4px 0;color:#666'>{status}</td></tr>")
+            f"<tr style='{style}'><td style='padding:5px 14px 5px 6px'>{short_label(w)}</td>"
+            f"<td style='padding:5px 14px 5px 0'>{w['start']:%H}–{w['end']:%H}</td>"
+            f"<td style='padding:5px 6px 5px 0;text-align:right'>{kr(w['avg'])}{mark}</td></tr>")
 
-    settings = (f"{cfg['hours']} timers ladning mellem kl. {cfg['window_start']} og {cfg['window_end']}, "
-                f"netselskab {cfg['supplier']}, priser alt inkl. undtagen elselskabets tillæg.")
-    plain = "\n".join([
-        text, "",
-        "Billigste ladevindue pr. nat:",
-        *rows_txt, "",
-        *( ["Strømlignings vurdering:", md_to_plain(outlook), ""] if outlook else [] ),
-        settings,
-        "Data: Strømligning – https://stromligning.dk/prognose",
-    ])
-    html = f"""<div style="font-family:-apple-system,Segoe UI,Arial,sans-serif;font-size:15px;color:#222;max-width:600px">
-<p style="font-size:17px"><b>{subject}</b></p>
-<p>{text}</p>
-<p style="margin-bottom:4px"><b>Billigste ladevindue pr. nat</b></p>
+    note = "* prognose, typisk ±0,30 kr/kWh. Priser i kr/kWh alt inkl. undtagen elselskabets tillæg."
+    footer = (f"{cfg['hours']} timers ladning mellem kl. {cfg['window_start']} og {cfg['window_end']}. "
+              f"Data: Strømligning (stromligning.dk/prognose).")
+    plain = "\n".join([line, "", *rows_txt, "", note,
+                        *([ "", summary] if summary else []), "", footer])
+    html = f"""<div style="font-family:-apple-system,Segoe UI,Arial,sans-serif;font-size:15px;color:#222;max-width:520px">
+<p style="margin:0 0 12px">{line}</p>
 <table style="border-collapse:collapse;font-size:14px">{''.join(rows_html)}</table>
-{f'<p style="margin-top:16px;margin-bottom:4px"><b>Strømlignings vurdering</b></p>{md_to_html(outlook)}' if outlook else ''}
-<p style="color:#777;font-size:12px;margin-top:20px">{settings}<br>
-Data: <a href="https://stromligning.dk/prognose">Strømligning</a>.</p>
+<p style="color:#777;font-size:12px;margin:6px 0 14px">{note}</p>
+{f'<p style="margin:0 0 14px;color:#444">{summary}</p>' if summary else ''}
+<p style="color:#999;font-size:11px;margin:0">{cfg['hours']} timers ladning mellem kl. {cfg['window_start']} og {cfg['window_end']}.
+Data: <a href="https://stromligning.dk/prognose" style="color:#999">Strømligning</a>.</p>
 </div>"""
     return plain, html
 
@@ -212,7 +229,7 @@ def send(subject, plain, html):
     password = os.environ["MAIL_APP_PASSWORD"].replace(" ", "")
     to = [a.strip() for a in os.environ["MAIL_TO"].split(",") if a.strip()]
     msg = EmailMessage()
-    msg["Subject"] = f"⚡ {subject}"
+    msg["Subject"] = subject
     msg["From"] = f"Elpris <{user}>"
     msg["To"] = ", ".join(to)
     msg.set_content(plain)
@@ -238,9 +255,9 @@ def main():
     }
     rows = fetch_prices(cfg["supplier"])
     nights = analyse(rows, cfg)
-    subject, text = recommend(nights, cfg)
+    subject, line, pick = recommend(nights, cfg)
     outlook = fetch_outlook()
-    plain, html = build_mail(nights, subject, text, outlook, cfg)
+    plain, html = build_mail(nights, line, pick, outlook, cfg)
     if os.environ.get("DRY_RUN") == "1":
         print("EMNE:", subject, "\n")
         print(plain)
