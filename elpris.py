@@ -148,11 +148,11 @@ SHORT_DAYS = ["man.", "tirs.", "ons.", "tors.", "fre.", "lør.", "søn."]
 
 
 def short_night(w):
-    """'i nat' eller fx 'tors. 17/12' (dagen hvor ladningen starter)."""
+    """'i nat' eller fx 'natten til fre. 18/12' (morgenen hvor ladningen slutter)."""
     if w["n"] == 0:
         return "i nat"
-    d = w["start"]
-    return f"{SHORT_DAYS[d.weekday()]} {d.day}/{d.month}"
+    d = w["end"]
+    return f"natten til {SHORT_DAYS[d.weekday()]} {d.day}/{d.month}"
 
 
 def recommend(nights, cfg):
@@ -169,9 +169,9 @@ def recommend(nights, cfg):
     saving = tonight["avg"] - best_later["avg"]
     kwh = cfg["kwh"]
     if saving >= cfg["min_saving"]:
-        subject = (f"Elpris: Vent til {short_night(best_later)} kl. {best_later['start']:%H}–{best_later['end']:%H} – "
+        subject = (f"Elpris: Vent – {short_night(best_later)} kl. {best_later['start']:%H}–{best_later['end']:%H} – "
                    f"{kr(best_later['avg'])} kr/kWh (i nat {kr(tonight['avg'])})")
-        line = (f"Vent til {short_night(best_later)} kl. {best_later['start']:%H}–{best_later['end']:%H}. "
+        line = (f"Vent og lad {short_night(best_later)} kl. {best_later['start']:%H}–{best_later['end']:%H}. "
                 f"Det sparer ca. {saving * kwh:.0f} kr på {kwh:.0f} kWh, hvis prognosen holder.")
         return subject, line, best_later
     subject = f"Elpris: Lad i nat kl. {tonight['start']:%H}–{tonight['end']:%H} – {kr(tonight['avg'])} kr/kWh"
@@ -199,7 +199,7 @@ def build_mail(nights, line, pick, outlook, cfg):
     for w in nights:
         mark = "*" if w["forecast"] else ""
         is_pick = pick is not None and w["n"] == pick["n"]
-        rows_txt.append(f"{'→' if is_pick else ' '} {short_label(w):<12} {w['start']:%H}–{w['end']:%H}  "
+        rows_txt.append(f"{'→' if is_pick else ' '} {short_label(w):<22} {w['start']:%H}–{w['end']:%H}  "
                         f"{kr(w['avg'])}{mark}")
         style = "font-weight:bold;background:#eef6ee" if is_pick else ""
         rows_html.append(
