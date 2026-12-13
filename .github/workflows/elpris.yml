@@ -1,0 +1,33 @@
+name: Daglig elpris-mail
+
+on:
+  schedule:
+    # GitHub bruger UTC. 13:05 UTC = 14:05 om vinteren, 12:05 UTC = 14:05 om sommeren.
+    # Scriptet sender kun fra den af de to, der passer med kl. 14 dansk tid.
+    - cron: "5 12 * * *"
+    - cron: "5 13 * * *"
+  workflow_dispatch: {}   # giver knappen "Run workflow" til test
+
+jobs:
+  send:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Send elpris-mail
+        env:
+          MAIL_USER: ${{ secrets.MAIL_USER }}
+          MAIL_APP_PASSWORD: ${{ secrets.MAIL_APP_PASSWORD }}
+          MAIL_TO: ${{ secrets.MAIL_TO }}
+          SCHEDULE: ${{ github.event.schedule }}
+          # Ret gerne disse:
+          SUPPLIER_ID: radius_c   # dit netselskab (Radius = Nordsjælland)
+          CHARGE_HOURS: "4"       # timer bilen skal lade
+          WINDOW_START: "21"      # tidligst start om aftenen
+          WINDOW_END: "7"         # færdig senest kl.
+          CHARGE_KWH: "40"        # kWh pr. opladning (til besparelse i kr)
+          MIN_SAVING: "0.20"      # kr/kWh før det anbefales at vente
+        run: python elpris.py
