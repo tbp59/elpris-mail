@@ -21,7 +21,7 @@ jobs:
         env:
           MAIL_USER: ${{ secrets.MAIL_USER }}
           MAIL_APP_PASSWORD: ${{ secrets.MAIL_APP_PASSWORD }}
-          MAIL_TO: ${{ secrets.MAIL_TO }}
+          MAIL_TO: ${{ secrets.MAIL_TO }}, annehorsted@gmail.com
           SCHEDULE: ${{ github.event.schedule }}
           # Ret gerne disse:
           SUPPLIER_ID: radius_c   # dit netselskab (Radius = Nordsjælland)
