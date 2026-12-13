@@ -26,7 +26,7 @@ jobs:
           # Ret gerne disse:
           SUPPLIER_ID: radius_c   # dit netselskab (Radius = Nordsjælland)
           CHARGE_HOURS: "4"       # timer bilen skal lade
-          WINDOW_START: "21"      # tidligst start om aftenen
+          WINDOW_START: "23"      # tidligst start om aftenen
           WINDOW_END: "7"         # færdig senest kl.
           CHARGE_KWH: "40"        # kWh pr. opladning (til besparelse i kr)
           MIN_SAVING: "0.20"      # kr/kWh før det anbefales at vente
